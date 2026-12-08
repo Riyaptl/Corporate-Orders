@@ -38,7 +38,8 @@ app.use('/api', (req, res, next) => authed(req) ? next() : res.status(401).json(
 // ---------- clients & cities ----------
 app.get('/api/clients', A(async (req, res) => {
   const [cl, lo] = await Promise.all([col('clients').find({}, { projection: { _id: 0 } }).sort({ name: 1 }).toArray(), col('locations').find({}, { projection: { _id: 0 } }).sort({ id: 1 }).toArray()]);
-  res.json(cl.map(c => ({ ...c, locations: lo.filter(l => l.client_id === c.id) })));
+  const last = new Map((await col('orders').aggregate([{ $match: { status: { $ne: 'Cancelled' } } }, { $group: { _id: '$location_id', d: { $max: '$placed_date' } } }]).toArray()).map(x => [x._id, x.d]));
+  res.json(cl.map(c => ({ ...c, locations: lo.filter(l => l.client_id === c.id).map(l => ({ ...l, last_order: last.get(l.id) || null })) })));
 }));
 app.post('/api/clients', A(async (req, res) => {
   const { name, margin, credit_days } = req.body; if (!name) bad('Client name is required');
